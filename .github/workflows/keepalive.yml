@@ -11,7 +11,8 @@ name: Keep-alive
 
 on:
   schedule:
-    - cron: "0 */6 * * *" # every 6 hours
+    # Every 6 hours, off the top of the hour, when scheduled traffic peaks.
+    - cron: "17 */6 * * *"
   workflow_dispatch: {}
 
 jobs:
@@ -22,15 +23,24 @@ jobs:
         env:
           HEALTH_URL: ${{ vars.HEALTH_URL || 'https://agentrino.onrender.com/health' }}
         run: |
-          echo "Pinging $HEALTH_URL"
-          code=$(curl -s -o /tmp/body -w "%{http_code}" --max-time 90 "$HEALTH_URL" || true)
-          echo "HTTP status: $code"
-          cat /tmp/body 2>/dev/null || true
-          echo
-          # 200 = healthy, 503 = process up but DB still waking — both mean alive.
-          if [ "$code" = "200" ] || [ "$code" = "503" ]; then
-            echo "Service is alive."
-          else
-            echo "Unexpected status: $code"
-            exit 1
-          fi
+          # Render's edge sometimes answers 429 before the request reaches the app,
+          # so retry with growing waits and fail only if every attempt fails.
+          for delay in 30 60 120 240 0; do
+            echo "Pinging $HEALTH_URL"
+            rm -f /tmp/body
+            code=$(curl -s -o /tmp/body -w "%{http_code}" --max-time 90 "$HEALTH_URL" || true)
+            echo "HTTP status: $code"
+            cat /tmp/body 2>/dev/null || true
+            echo
+            # 200 = healthy, 503 = process up but DB still waking; both mean alive.
+            if [ "$code" = "200" ] || [ "$code" = "503" ]; then
+              echo "Service is alive."
+              exit 0
+            fi
+            if [ "$delay" -gt 0 ]; then
+              echo "Unexpected status: $code. Retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          echo "Still failing after 5 attempts. Last status: $code"
+          exit 1
