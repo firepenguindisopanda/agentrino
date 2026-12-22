@@ -5,14 +5,14 @@ name: Keep-alive
 # its DNS SRV record, which previously crashed the service at startup
 # (pymongo ConfigurationError -> "Exited with status 3").
 #
-# /health calls the DB, so each ping also keeps the Atlas connection warm.
+# /health calls the DB, so each ping counts as Atlas activity.
 # Override the target by setting a repo variable HEALTH_URL (Settings ->
 # Secrets and variables -> Actions -> Variables).
 
 on:
   schedule:
-    # Every 6 hours, off the top of the hour, when scheduled traffic peaks.
-    - cron: "17 */6 * * *"
+    # Mondays at 06:17 UTC, off the top of the hour, when scheduled traffic peaks.
+    - cron: "17 6 * * 1"
   workflow_dispatch: {}
 
 jobs:
